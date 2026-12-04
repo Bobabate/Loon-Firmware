@@ -60,11 +60,20 @@ password before deployment. The default node name is `Loon`.
 Release filenames identify the version, board, and image type. They do not
 include a region or preset name.
 
-- Current release: v1.18.0-L2.
+- Current release: v1.18.0-L3.
 
 ## Features
 
 - Normal MeshCore repeater operation remains the priority.
+- Optional Public-channel RF forwarding filter: `loon.filter on|off` enables or
+  disables case-insensitive sender-name keyword matching. Add a keyword with
+  `loon.filter.name.add <keyword>`, remove it with
+  `loon.filter.name.remove <keyword>`, or view entries with
+  `loon.filter.name.list`. `loon.filter` shows status and the suppressed-repeat
+  count. Up to four keywords of 31 bytes each are stored across reboots; the
+  filter starts empty and off. Commands use the remainder of the line as the
+  keyword, so spaces are permitted without quotes. Only matching Public text
+  packets are not retransmitted; local reception and other traffic are unchanged.
 - Public accepts only `!ping`; it follows `loon.ping.public`.
 - `#test` recognizes `!ping`, `!help`, `!roll`, `!rps`, and `!rps3`;
   ping follows `loon.ping.test`, and help follows `loon.help.test`.

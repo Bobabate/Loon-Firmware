@@ -123,6 +123,17 @@ class MyMesh : public mesh::Mesh, public CommonCLICallbacks {
     char announcement_test_message[141];
     uint32_t checksum;
   } loon_prefs;
+  static const uint8_t LOON_FILTER_MAX_NAMES = 4;
+  struct LoonFilterPrefs {
+    uint32_t magic;
+    uint8_t version;
+    uint8_t enabled;
+    uint8_t count;
+    char names[LOON_FILTER_MAX_NAMES][32];
+    uint32_t checksum;
+  } loon_filter_prefs;
+  const mesh::Packet* loon_filter_suppress_packet;
+  uint32_t loon_filter_suppressed_count;
   mesh::GroupChannel loon_public_channel, loon_test_channel;
   bool loon_public_ready, loon_test_ready;
   unsigned long loon_next_public_announcement, loon_next_test_announcement;
@@ -196,6 +207,10 @@ class MyMesh : public mesh::Mesh, public CommonCLICallbacks {
   void loadLoonPrefs();
   void saveLoonPrefs();
   uint32_t calcLoonPrefsChecksum() const;
+  void resetLoonFilterPrefs();
+  void loadLoonFilterPrefs();
+  void saveLoonFilterPrefs();
+  bool matchesLoonFilterName(const char* sender) const;
   uint8_t calcLoonBusyPercent();
   uint32_t calcLoonBusyDelay(uint8_t busy) const;
   void checkLoonClock();

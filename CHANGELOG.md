@@ -3,6 +3,15 @@
 All notable Loon-specific changes are recorded here. Upstream MeshCore changes
 are tracked in the upstream repository.
 
+## 1.18.0-L3 - 2026-12-03
+
+- Add an optional, default-off Public-channel sender-name filter that suppresses
+  matching RF retransmissions only. Configure up to four case-insensitive
+  substring keywords with `loon.filter.name.add|remove|list`; use `loon.filter`
+  to view status and `loon.filter on|off` to control it. Existing Loon settings
+  remain intact on application updates; clean installations start with an empty
+  disabled filter.
+
 ## 1.18.0-L2 - 2026-11-24
 
 - Maintenance release across all supported board profiles.

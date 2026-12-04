@@ -64,6 +64,9 @@
 #define LOON_PREFS_MAGIC             0x4C4F4F4EUL
 #define LOON_PREFS_VERSION           5
 #define LOON_PREFS_FILE              "/loon_prefs"
+#define LOON_FILTER_MAGIC            0x4C46494CUL
+#define LOON_FILTER_VERSION          1
+#define LOON_FILTER_FILE             "/loon_filter"
 #define LOON_ANNOUNCE_OFF            0
 #define LOON_ANNOUNCE_HOURLY         1
 #define LOON_ANNOUNCE_DAILY          2
@@ -794,6 +797,66 @@ void MyMesh::saveLoonPrefs() {
   }
 }
 
+void MyMesh::resetLoonFilterPrefs() {
+  memset(&loon_filter_prefs, 0, sizeof(loon_filter_prefs));
+  loon_filter_prefs.magic = LOON_FILTER_MAGIC;
+  loon_filter_prefs.version = LOON_FILTER_VERSION;
+  loon_filter_prefs.checksum = calcLoonChecksum(&loon_filter_prefs, offsetof(LoonFilterPrefs, checksum));
+}
+
+void MyMesh::loadLoonFilterPrefs() {
+  resetLoonFilterPrefs();
+  if (!_fs->exists(LOON_FILTER_FILE)) return;
+#if defined(RP2040_PLATFORM)
+  File file = _fs->open(LOON_FILTER_FILE, "r");
+#else
+  File file = _fs->open(LOON_FILTER_FILE);
+#endif
+  if (!file) return;
+  if (file.size() != sizeof(loon_filter_prefs)) { file.close(); return; }
+  LoonFilterPrefs loaded;
+  bool read_ok = file.read(reinterpret_cast<uint8_t*>(&loaded), sizeof(loaded)) == sizeof(loaded);
+  file.close();
+  bool valid = read_ok && loaded.magic == LOON_FILTER_MAGIC &&
+               loaded.version == LOON_FILTER_VERSION && loaded.enabled <= 1 &&
+               loaded.count <= LOON_FILTER_MAX_NAMES &&
+               loaded.checksum == calcLoonChecksum(&loaded, offsetof(LoonFilterPrefs, checksum));
+  for (uint8_t i = 0; valid && i < loaded.count; i++) {
+    if (!loaded.names[i][0] || loaded.names[i][sizeof(loaded.names[i]) - 1] != 0) valid = false;
+  }
+  if (valid) loon_filter_prefs = loaded;
+}
+
+void MyMesh::saveLoonFilterPrefs() {
+  loon_filter_prefs.checksum = calcLoonChecksum(&loon_filter_prefs, offsetof(LoonFilterPrefs, checksum));
+#if defined(NRF52_PLATFORM) || defined(STM32_PLATFORM)
+  _fs->remove(LOON_FILTER_FILE);
+  File file = _fs->open(LOON_FILTER_FILE, FILE_O_WRITE);
+#elif defined(RP2040_PLATFORM)
+  File file = _fs->open(LOON_FILTER_FILE, "w");
+#else
+  File file = _fs->open(LOON_FILTER_FILE, "w", true);
+#endif
+  if (file) {
+    file.write(reinterpret_cast<const uint8_t*>(&loon_filter_prefs), sizeof(loon_filter_prefs));
+    file.close();
+  }
+}
+
+bool MyMesh::matchesLoonFilterName(const char* sender) const {
+  if (!loon_filter_prefs.enabled || !sender || !*sender) return false;
+  const size_t sender_len = strlen(sender);
+  for (uint8_t i = 0; i < loon_filter_prefs.count; i++) {
+    const char* keyword = loon_filter_prefs.names[i];
+    const size_t keyword_len = strlen(keyword);
+    if (!keyword_len || keyword_len > sender_len) continue;
+    for (size_t offset = 0; offset <= sender_len - keyword_len; offset++) {
+      if (!strncasecmp(sender + offset, keyword, keyword_len)) return true;
+    }
+  }
+  return false;
+}
+
 #if defined(ESP32)
 uint32_t MyMesh::calcLoonWebhookPrefsChecksum() const {
   return calcLoonChecksum(&loon_webhook_prefs, offsetof(LoonWebhookPrefs, checksum));
@@ -1174,6 +1237,10 @@ void MyMesh::onGroupDataRecv(mesh::Packet* packet, uint8_t type, const mesh::Gro
     sender[sender_len] = 0;
     body = sep + 2;
   }
+  if (is_public && sep && sender[0] &&
+      (size_t)(sep - text) < sizeof(sender) && matchesLoonFilterName(sender)) {
+    loon_filter_suppress_packet = packet;  // RF forwarding only; leave local handling unchanged.
+  }
   if (!sender[0]) StrHelper::strncpy(sender, "Unknown", sizeof(sender));
 #if defined(ESP32)
   if (is_webhook_channel) queueLoonWebhookMessage(channel, sender, body, packet, "Path");
@@ -1358,6 +1425,12 @@ bool MyMesh::allowPacketForward(const mesh::Packet *packet) {
       return false;
     }
   }
+#ifdef LOON_FIRMWARE
+  if (packet == loon_filter_suppress_packet) {
+    loon_filter_suppressed_count++;
+    return false;
+  }
+#endif
   return true;
 }
 
@@ -1457,6 +1530,9 @@ uint32_t MyMesh::getDirectRetransmitDelay(const mesh::Packet *packet) {
 }
 
 mesh::DispatcherAction MyMesh::onRecvPacket(mesh::Packet* pkt) {
+#ifdef LOON_FIRMWARE
+  loon_filter_suppress_packet = NULL;
+#endif
   if (pkt->getRouteType() == ROUTE_TYPE_TRANSPORT_FLOOD) {
     recv_pkt_region = region_map.findMatch(pkt, REGION_DENY_FLOOD);
   } else if (pkt->getRouteType() == ROUTE_TYPE_FLOOD) {
@@ -1845,6 +1921,9 @@ MyMesh::MyMesh(mesh::MainBoard &board, mesh::Radio &radio, mesh::MillisecondCloc
   memset(default_scope.key, 0, sizeof(default_scope.key));
 #ifdef LOON_FIRMWARE
   resetLoonPrefs();
+  resetLoonFilterPrefs();
+  loon_filter_suppress_packet = NULL;
+  loon_filter_suppressed_count = 0;
   loon_public_ready = loon_test_ready = false;
   loon_next_public_announcement = loon_next_test_announcement = 0;
   loon_last_public_announcement = loon_last_test_announcement = 0;
@@ -1876,6 +1955,7 @@ void MyMesh::begin(FILESYSTEM *fs) {
   region_map.load(_fs);
 #ifdef LOON_FIRMWARE
   loadLoonPrefs();
+  loadLoonFilterPrefs();
   initLoonChannels();
 #if defined(ESP32)
   loadLoonWebhookPrefs();
@@ -2227,6 +2307,62 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
              loon_prefs.roll_test ? "on" : "off", loon_prefs.rps_test ? "on" : "off",
              loonModeName(loon_prefs.announce_public), loonModeName(loon_prefs.announce_test),
              loon_prefs.daily_hour, loon_prefs.timezone_minutes / 60, abs(loon_prefs.timezone_minutes % 60));
+  } else if (strcmp(command, "loon.filter") == 0) {
+    snprintf(reply, 160, "%s names=%u suppressed=%lu (Public RF only)",
+             loon_filter_prefs.enabled ? "on" : "off", loon_filter_prefs.count,
+             (unsigned long)loon_filter_suppressed_count);
+  } else if (strncmp(command, "loon.filter ", 12) == 0) {
+    const char* value = command + 12;
+    if (!strcmp(value, "on") || !strcmp(value, "off")) {
+      loon_filter_prefs.enabled = !strcmp(value, "on");
+      saveLoonFilterPrefs();
+      strcpy(reply, "OK");
+    } else strcpy(reply, "Err - use loon.filter on|off");
+  } else if (strncmp(command, "loon.filter.name.", 17) == 0) {
+    char* subcommand = command + 17;
+    if (!strcmp(subcommand, "list")) {
+      if (!loon_filter_prefs.count) strcpy(reply, "empty");
+      else {
+        size_t used = 0;
+        for (uint8_t i = 0; i < loon_filter_prefs.count; i++) {
+          int n = snprintf(reply + used, 160 - used, "%s%s", i ? " | " : "",
+                           loon_filter_prefs.names[i]);
+          if (n < 0 || (size_t)n >= 160 - used) break;
+          used += (size_t)n;
+        }
+      }
+    } else if (!strncmp(subcommand, "add ", 4) || !strncmp(subcommand, "remove ", 7)) {
+      bool add = !strncmp(subcommand, "add ", 4);
+      const char* value = subcommand + (add ? 4 : 7);
+      while (*value == ' ') value++;
+      size_t len = strlen(value);
+      while (len && value[len - 1] == ' ') len--;
+      if (!len || len >= sizeof(loon_filter_prefs.names[0])) {
+        strcpy(reply, "Err - keyword must be 1..31 bytes");
+      } else {
+        char keyword[sizeof(loon_filter_prefs.names[0])];
+        memcpy(keyword, value, len);
+        keyword[len] = 0;
+        uint8_t i = 0;
+        while (i < loon_filter_prefs.count && strcasecmp(keyword, loon_filter_prefs.names[i])) i++;
+        if (add && i < loon_filter_prefs.count) strcpy(reply, "Err - keyword already present");
+        else if (add && loon_filter_prefs.count == LOON_FILTER_MAX_NAMES) strcpy(reply, "Err - keyword list full (4)");
+        else if (add) {
+          strcpy(loon_filter_prefs.names[loon_filter_prefs.count++], keyword);
+          saveLoonFilterPrefs();
+          strcpy(reply, "OK");
+        } else if (i == loon_filter_prefs.count) strcpy(reply, "Err - keyword not found");
+        else {
+          for (uint8_t j = i; j + 1 < loon_filter_prefs.count; j++)
+            memcpy(loon_filter_prefs.names[j], loon_filter_prefs.names[j + 1],
+                   sizeof(loon_filter_prefs.names[j]));
+          memset(loon_filter_prefs.names[--loon_filter_prefs.count], 0,
+                 sizeof(loon_filter_prefs.names[0]));
+          saveLoonFilterPrefs();
+          strcpy(reply, "OK");
+        }
+      }
+    } else strcpy(reply, "Err - use loon.filter.name.add|remove|list");
   } else if (strncmp(command, "loon.ping.", 10) == 0) {
     uint8_t* setting = NULL;
     const char* value = NULL;

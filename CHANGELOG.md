@@ -3,6 +3,12 @@
 All notable Loon-specific changes are recorded here. Upstream MeshCore changes
 are tracked in the upstream repository.
 
+## 1.19.0-L1 - 2026-12-22
+
+- Update the repeater base to upstream MeshCore v1.19.0 while retaining Loon's
+  bot, announcements, webhook, and sender-filter controls.
+- Rebuild every supported Loon board profile at the same version.
+
 ## 1.18.0-L4 - 2026-12-22
 
 - Add the Heltec T096 repeater as a Loon target and include it in the GitHub

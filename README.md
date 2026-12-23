@@ -61,7 +61,7 @@ password before deployment. The default node name is `Loon`.
 Release filenames identify the version, board, and image type. They do not
 include a region or preset name.
 
-- Current release: v1.18.0-L4.
+- Current release: v1.19.0-L1.
 
 ## Features
 
@@ -401,7 +401,7 @@ Install PlatformIO, clone the repository, and run:
 ./build_loon_heltec_v4_without_display.sh
 ./build_loon_heltec_v4_r8.sh
 ./build_loon_rak4631_repeater_mini.sh
-FIRMWARE_VERSION=v1.18.0-L4 ./build.sh build-firmware Loon_heltec_t096_repeater
+FIRMWARE_VERSION=v1.19.0-L1 ./build.sh build-firmware Loon_heltec_t096_repeater
 ```
 
 The ESP32 PlatformIO environments are `Loon_heltec_v3_repeater`,

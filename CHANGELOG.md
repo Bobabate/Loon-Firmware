@@ -3,6 +3,14 @@
 All notable Loon-specific changes are recorded here. Upstream MeshCore changes
 are tracked in the upstream repository.
 
+## 1.18.0-L4 - 2026-12-22
+
+- Add the Heltec T096 repeater as a Loon target and include it in the GitHub
+  Actions all-board builds and releases.
+- Document the existing Public RF and Discord webhook sender filters and their
+  separate effects.
+- Rebuild all supported boards at the same Loon version.
+
 ## 1.18.0-L3 - 2026-12-03
 
 - Add an optional, default-off Public-channel sender-name filter that suppresses

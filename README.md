@@ -50,8 +50,9 @@ Install firmware only from the current GitHub releases. Change the default
 administrator password before deployment.
 
 The current source targets the original Heltec V3 with 8 MB flash and no PSRAM,
-both display-equipped and displayless Heltec T114 variants, and the RAK4631. A
-shared target also supports the Seeed SenseCAP Solar Node P1 and P1 Pro. A
+Heltec V4-R2 and V4-R8, Heltec T096, both display-equipped and displayless
+Heltec T114 variants, and RAK4631. A shared target also supports the Seeed
+SenseCAP Solar Node P1 and P1 Pro. A
 clean/full installation uses the ordinary upstream MeshCore radio defaults and
 retains MeshCore's public development administrator password for initial
 provisioning. Provision the radio for the intended network and set a unique
@@ -60,20 +61,14 @@ password before deployment. The default node name is `Loon`.
 Release filenames identify the version, board, and image type. They do not
 include a region or preset name.
 
-- Current release: v1.18.0-L3.
+- Current release: v1.18.0-L4.
 
 ## Features
 
 - Normal MeshCore repeater operation remains the priority.
-- Optional Public-channel RF forwarding filter: `loon.filter on|off` enables or
-  disables case-insensitive sender-name keyword matching. Add a keyword with
-  `loon.filter.name.add <keyword>`, remove it with
-  `loon.filter.name.remove <keyword>`, or view entries with
-  `loon.filter.name.list`. `loon.filter` shows status and the suppressed-repeat
-  count. Up to four keywords of 31 bytes each are stored across reboots; the
-  filter starts empty and off. Commands use the remainder of the line as the
-  keyword, so spaces are permitted without quotes. Only matching Public text
-  packets are not retransmitted; local reception and other traffic are unchanged.
+- Optional Public-channel RF sender filter: suppresses retransmission of text
+  from sender names matching configured keywords, without changing local
+  reception or Discord forwarding. See [Sender filters](#sender-filters).
 - Public accepts only `!ping`; it follows `loon.ping.public`.
 - `#test` recognizes `!ping`, `!help`, `!roll`, `!rps`, and `!rps3`;
   ping follows `loon.ping.test`, and help follows `loon.help.test`.
@@ -93,6 +88,8 @@ include a region or preset name.
 - ESP32 boards (Heltec V3, V4-R2/V4.3, and V4-R8) can forward one selected
   MeshCore channel to Discord, one message per post, using the MeshCore sender
   as the webhook username.
+- ESP32 webhook forwarding can exclude sender names matching a separate
+  Discord filter. See [Sender filters](#sender-filters).
 - Their webhook posts can optionally include the inbound repeater-hop count
   and exact path IDs on the same line (`Hops: N | Path: ...`). Loon
   ping replies label the same information as the request path. This display
@@ -261,11 +258,16 @@ Management. Commands with no value display their current setting.
 | `loon.daily.hour [0..23]` | Read or set the local hour for daily announcements. |
 | `loon.timezone [-720..840]` | Read or set the UTC offset in minutes. |
 | `loon.busy.threshold [0..100]` | Read or set the percentage where Loon reply delays begin. |
+| `loon.filter [on\|off]` | Show or change the Public RF sender filter; defaults to off. |
+| `loon.filter.name.add <keyword>` | Add a case-insensitive sender-name keyword. |
+| `loon.filter.name.remove <keyword>` | Remove a keyword. |
+| `loon.filter.name.list` | List the RF filter keywords. |
 | `wifi.status` | Show Wi-Fi state, IP address, and webhook queue depth. |
 | `wifi.ssid [NAME]` | Read or set the Wi-Fi network name. |
 | `wifi.pwd [PASSWORD\|clear]` | Set or clear the Wi-Fi password; reading shows only whether it is set. |
 | `wifi.webhook.path [on\|off]` | Show or hide exact received path IDs in Discord posts; defaults to off. |
 | `wifi.webhook.channel [Public\|#CHANNEL]` | Select exactly one standard MeshCore channel to forward. |
+| `wifi.webhook.blacklist [list\|add <name>\|remove <name>\|clear]` | Manage the separate Discord sender filter (ESP32 only). |
 | `wifi.webhook [URL\|test\|clear]` | Set, test, or clear the Discord webhook without printing its URL. |
 | `wifi.connect` | Request an immediate Wi-Fi connection. |
 
@@ -311,6 +313,24 @@ are disabled, and a bounded RAM queue retries temporary delivery failures.
 Repeater operation continues when Wi-Fi or Discord is unavailable. HTTPS uses
 encrypted `setInsecure()` mode, so Discord's certificate is not verified.
 Treat the webhook URL as a password and rotate it if exposed.
+
+### Sender filters
+
+The **Public RF sender filter** applies only to retransmission of Public text
+packets. `loon.filter.name.add <keyword>` stores up to four keywords of 1–31
+bytes each; matching is a case-insensitive substring of the sender name.
+Keywords may contain spaces. Enable filtering with `loon.filter on`; use
+`loon.filter` to see its state, entry count, and suppressed-repeat count. The
+filter starts empty and off. Matching messages are still received locally,
+including by the Discord webhook when it is configured.
+
+The **Discord sender filter** applies only to outgoing webhook posts on ESP32
+boards. `wifi.webhook.blacklist add <name>` stores up to eight names of at most
+39 bytes each; matching is a case-insensitive substring of the sender name.
+Use `wifi.webhook.blacklist list`, `remove <name>`, or `clear` to manage it.
+The list starts empty; an entry excludes a matching message from Discord but
+does not stop normal RF repeating. Both filter lists persist across reboots and
+application-image updates. Manage them through authenticated repeater commands.
 
 ## Useful inherited MeshCore commands
 
@@ -381,6 +401,7 @@ Install PlatformIO, clone the repository, and run:
 ./build_loon_heltec_v4_without_display.sh
 ./build_loon_heltec_v4_r8.sh
 ./build_loon_rak4631_repeater_mini.sh
+FIRMWARE_VERSION=v1.18.0-L4 ./build.sh build-firmware Loon_heltec_t096_repeater
 ```
 
 The ESP32 PlatformIO environments are `Loon_heltec_v3_repeater`,
@@ -388,7 +409,8 @@ The ESP32 PlatformIO environments are `Loon_heltec_v3_repeater`,
 `Loon_heltec_v4_without_display_repeater`. These V4-R2/V4.3 targets use the
 standard 2 MB PSRAM board definition. The V4-R8 OLED environment is
 `Loon_heltec_v4_r8_repeater` and uses the separate 8 MB PSRAM definition. The RAK4631
-environment is `Loon_RAK4631_repeater_mini`. Example resulting firmware images
+environment is `Loon_RAK4631_repeater_mini`. The Heltec T096 environment is
+`Loon_heltec_t096_repeater`. Example resulting firmware images
 are:
 
 ```text
@@ -397,6 +419,7 @@ are:
 .pio/build/Loon_heltec_v4_without_display_repeater/firmware.bin
 .pio/build/Loon_heltec_v4_r8_repeater/firmware.bin
 .pio/build/Loon_RAK4631_repeater_mini/firmware.zip
+.pio/build/Loon_heltec_t096_repeater/firmware.zip
 ```
 
 Loon-specific code is kept in the repeater application so upstream MeshCore
